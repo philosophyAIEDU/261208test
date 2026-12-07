@@ -12,7 +12,7 @@
 
 - **Framework**: Next.js 14 (App Router), React 18, TypeScript 5
 - **Styling**: Tailwind CSS, Lucide React
-- **AI SDK**: `@google/generative-ai` (`gemini-4-neon`)
+- **AI SDK**: `@google/generative-ai` (기본: `gemini-3.5-flash-lite`, 선택: `gemini-4-neon`)
 - **Math Rendering**: KaTeX (`$...$`, `$$...$$` 수식 지원)
 - **Deploy**: GitHub + Vercel Serverless (`maxDuration = 60`)
 

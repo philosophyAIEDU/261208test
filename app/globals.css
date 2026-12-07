@@ -20,3 +20,31 @@
   padding-top: 0.25rem;
   padding-bottom: 0.25rem;
 }
+
+/* Print Stylesheet: clean A4 exam paper output */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+
+  .print-only-sheet {
+    display: block !important;
+    position: static !important;
+    left: auto !important;
+    top: auto !important;
+    width: 100% !important;
+    opacity: 1 !important;
+    pointer-events: auto !important;
+  }
+
+  .print-only-sheet > div {
+    width: 100% !important;
+    padding: 0 !important;
+  }
+}

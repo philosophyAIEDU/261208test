@@ -5,9 +5,12 @@ import {
   type ResponseSchema,
 } from "@google/generative-ai";
 import {
+  DEFAULT_GEMINI_MODEL,
   MAX_PDF_SIZE_BYTES,
   MAX_PDF_SIZE_MB,
+  type ChatMessage,
   type DifficultyLevel,
+  type GeminiModelId,
   type GenerateQuizResponse,
   type QuizQuestion,
 } from "@/types/quiz";
@@ -15,7 +18,10 @@ import {
 export const maxDuration = 60;
 export const dynamic = "force-dynamic";
 
-const MODEL_NAME = "gemini-4-neon";
+const ALLOWED_MODELS: readonly GeminiModelId[] = [
+  "gemini-3.5-flash-lite",
+  "gemini-4-neon",
+];
 
 const RESPONSE_SCHEMA: ResponseSchema = {
   type: SchemaType.ARRAY,
@@ -149,10 +155,42 @@ function parseQuestionCount(value: FormDataEntryValue | null): number {
   if (typeof value !== "string") return 3;
   const parsed = Number.parseInt(value, 10);
   if (Number.isNaN(parsed)) return 3;
-  return Math.min(5, Math.max(1, parsed));
+  return Math.min(15, Math.max(1, parsed));
 }
 
-function mapGeminiErrorMessage(err: unknown): { message: string; status: number } {
+function parseChatHistory(value: FormDataEntryValue | null): ChatMessage[] {
+  if (typeof value !== "string") return [];
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter(
+        (item): item is ChatMessage =>
+          typeof item === "object" &&
+          item !== null &&
+          ((item as ChatMessage).role === "user" ||
+            (item as ChatMessage).role === "assistant") &&
+          typeof (item as ChatMessage).content === "string" &&
+          (item as ChatMessage).content.trim().length > 0
+      )
+      .slice(-12);
+  } catch {
+    return [];
+  }
+}
+
+function parseModel(value: FormDataEntryValue | null): GeminiModelId {
+  if (typeof value === "string") {
+    const found = ALLOWED_MODELS.find((m) => m === value);
+    if (found) return found;
+  }
+  return DEFAULT_GEMINI_MODEL;
+}
+
+function mapGeminiErrorMessage(
+  err: unknown,
+  modelName: GeminiModelId
+): { message: string; status: number } {
   const rawMessage = err instanceof Error ? err.message : "";
   const lower = rawMessage.toLowerCase();
 
@@ -170,8 +208,7 @@ function mapGeminiErrorMessage(err: unknown): { message: string; status: number 
   }
   if (lower.includes("not found") || lower.includes("404")) {
     return {
-      message:
-        "요청한 모델(gemini-4-neon)에 접근할 수 없습니다. API 키의 모델 사용 권한을 확인해 주세요.",
+      message: `요청한 모델(${modelName})에 접근할 수 없습니다. API 키의 모델 사용 권한을 확인하거나 다른 모델을 선택해 주세요.`,
       status: 404,
     };
   }
@@ -192,6 +229,7 @@ function mapGeminiErrorMessage(err: unknown): { message: string; status: number 
 export async function POST(request: NextRequest): Promise<NextResponse> {
   // Zero-Storage: hold PDF bytes strictly in local memory and clear immediately after API call.
   let base64Pdf = "";
+  let selectedModel: GeminiModelId = DEFAULT_GEMINI_MODEL;
 
   try {
     const contentType = request.headers.get("content-type") ?? "";
@@ -253,6 +291,11 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
     const questionCount = parseQuestionCount(formData.get("questionCount"));
     const difficulty = parseDifficulty(formData.get("difficulty"));
+    selectedModel = parseModel(formData.get("model"));
+    const customPromptEntry = formData.get("customPrompt");
+    const customPrompt =
+      typeof customPromptEntry === "string" ? customPromptEntry.trim() : "";
+    const chatHistory = parseChatHistory(formData.get("chatHistory"));
 
     const arrayBuffer = await fileEntry.arrayBuffer();
     base64Pdf = Buffer.from(arrayBuffer).toString("base64");
@@ -262,16 +305,30 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         ? "난이도는 원본 기출문제보다 한 단계 높은 '심화 변형' 수준으로 출제하십시오. 복합 개념 연결, 조건 추가, 정교한 함정 선지를 활용해 변별력을 높이십시오."
         : "난이도는 원본 기출문제와 '동일 수준'으로 유지하여 실전 감각을 정확히 기를 수 있도록 출제하십시오.";
 
+    const chatSection =
+      chatHistory.length > 0
+        ? `\n[학습자와의 사전 출제 상담 내용]\n${chatHistory
+            .map(
+              (m) =>
+                `${m.role === "user" ? "학습자" : "AI 출제 컨설턴트"}: ${m.content}`
+            )
+            .join("\n")}\n`
+        : "";
+
+    const customRequestSection = customPrompt
+      ? `\n[학습자의 추가 출제 요청]\n${customPrompt}\n`
+      : "";
+
     const userPrompt = `첨부된 기출문제 PDF의 시험 영역, 문항 유형, 선지 개수(4지선다/5지선다), 출제 원리를 분석한 뒤, 저작권 침해 없이 완전히 새로운 소재와 선지로 구성된 유사 변형 객관식 문제 ${questionCount}문항을 JSON 배열로 생성해 주세요.
 
 - 생성 문항 수: 정확히 ${questionCount}문항
-- 난이도 설정: ${difficultyInstruction}
-- 원본 PDF의 지문·문장·사례·선지를 그대로 복제하지 말고 완전히 새로운 내용으로 창작하세요.
+- 난이도 설정: ${difficultyInstruction}${chatSection}${customRequestSection}
+- 학습자의 요청(특정 단원, 문항 유형, 배점 수준, 예: 영어 문법, 미적분 4점짜리 등)이 있다면 최우선으로 반영하되, 저작권 보호를 위해 원본 PDF의 지문·문장·사례·선지를 그대로 복제하지 말고 완전히 새로운 내용으로 창작하세요.
 - 반드시 원본에서 감지된 선지 개수(4개 또는 5개)를 각 문항의 options 배열에 동일하게 맞추세요.`;
 
     const genAI = new GoogleGenerativeAI(apiKey);
     const model = genAI.getGenerativeModel({
-      model: MODEL_NAME,
+      model: selectedModel,
       systemInstruction: SYSTEM_INSTRUCTION,
       generationConfig: {
         responseMimeType: "application/json",
@@ -331,7 +388,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const payload: GenerateQuizResponse = { questions };
     return NextResponse.json(payload, { status: 200 });
   } catch (error: unknown) {
-    const { message, status } = mapGeminiErrorMessage(error);
+    const { message, status } = mapGeminiErrorMessage(error, selectedModel);
     return NextResponse.json({ error: message }, { status });
   } finally {
     // Ensure PDF buffer reference is always cleared

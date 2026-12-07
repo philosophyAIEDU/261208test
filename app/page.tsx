@@ -16,12 +16,16 @@ import {
   saveStoredApiKey,
   updateQuizRecordScore,
 } from "@/lib/storage";
-import type {
-  ApiErrorResponse,
-  DifficultyLevel,
-  GenerateQuizResponse,
-  QuizQuestion,
-  QuizSetRecord,
+import {
+  DEFAULT_GEMINI_MODEL,
+  type ApiErrorResponse,
+  type ChatApiResponse,
+  type ChatMessage,
+  type DifficultyLevel,
+  type GeminiModelId,
+  type GenerateQuizResponse,
+  type QuizQuestion,
+  type QuizSetRecord,
 } from "@/types/quiz";
 
 function buildSetTitle(fileName: string, questions: QuizQuestion[]): string {
@@ -42,8 +46,12 @@ function createRecordId(): string {
 
 export default function HomePage() {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [questionCount, setQuestionCount] = useState<number>(3);
+  const [questionCount, setQuestionCount] = useState<number>(5);
   const [difficulty, setDifficulty] = useState<DifficultyLevel>("same");
+  const [selectedModel, setSelectedModel] = useState<GeminiModelId>(DEFAULT_GEMINI_MODEL);
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const [draftPrompt, setDraftPrompt] = useState<string>("");
+  const [isChatting, setIsChatting] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isGenerating, setIsGenerating] = useState<boolean>(false);
 
@@ -72,6 +80,82 @@ export default function HomePage() {
     setErrorMessage(null);
   };
 
+  const handleSendChatMessage = async (overrideText?: string) => {
+    const content = (overrideText ?? draftPrompt).trim();
+    if (!content) return;
+    if (!customApiKey.trim()) {
+      setErrorMessage("Gemini API 키를 먼저 입력해 주세요.");
+      return;
+    }
+
+    const nextMessages: ChatMessage[] = [
+      ...chatMessages,
+      { role: "user", content },
+    ];
+    setChatMessages(nextMessages);
+    setDraftPrompt("");
+    setErrorMessage(null);
+    setIsChatting(true);
+
+    try {
+      const formData = new FormData();
+      formData.append("messages", JSON.stringify(nextMessages));
+      formData.append("model", selectedModel);
+      if (selectedFile) {
+        formData.append("file", selectedFile);
+      }
+
+      const response = await fetch("/api/chat", {
+        method: "POST",
+        headers: {
+          "x-gemini-api-key": customApiKey.trim(),
+        },
+        body: formData,
+      });
+
+      const data: unknown = await response.json().catch(() => null);
+      if (!response.ok) {
+        const apiErr = data as ApiErrorResponse | null;
+        setErrorMessage(
+          apiErr?.error ?? "AI와 대화하는 중 오류가 발생했습니다. 다시 시도해 주세요."
+        );
+        return;
+      }
+
+      const payload = data as ChatApiResponse;
+      if (payload?.reply) {
+        setChatMessages((prev) => [
+          ...prev,
+          { role: "assistant", content: payload.reply },
+        ]);
+      }
+      if (
+        typeof payload?.suggestedCount === "number" &&
+        payload.suggestedCount >= 1 &&
+        payload.suggestedCount <= 15
+      ) {
+        setQuestionCount(payload.suggestedCount);
+      }
+      if (
+        payload?.suggestedDifficulty === "same" ||
+        payload?.suggestedDifficulty === "harder"
+      ) {
+        setDifficulty(payload.suggestedDifficulty);
+      }
+    } catch {
+      setErrorMessage(
+        "AI 상담 중 네트워크 오류가 발생했습니다. 잠시 후 다시 시도해 주세요."
+      );
+    } finally {
+      setIsChatting(false);
+    }
+  };
+
+  const handleClearChat = () => {
+    setChatMessages([]);
+    setDraftPrompt("");
+  };
+
   const handleGenerate = async () => {
     if (!customApiKey.trim()) {
       setErrorMessage(
@@ -93,6 +177,13 @@ export default function HomePage() {
       formData.append("file", selectedFile);
       formData.append("questionCount", String(questionCount));
       formData.append("difficulty", difficulty);
+      formData.append("model", selectedModel);
+      if (draftPrompt.trim()) {
+        formData.append("customPrompt", draftPrompt.trim());
+      }
+      if (chatMessages.length > 0) {
+        formData.append("chatHistory", JSON.stringify(chatMessages));
+      }
 
       const headers: HeadersInit = {};
       if (customApiKey.trim()) {
@@ -131,6 +222,7 @@ export default function HomePage() {
         sourceLabel: selectedFile.name,
         createdAt: new Date().toISOString(),
         difficulty,
+        model: selectedModel,
         questions: payload.questions,
       };
 
@@ -142,6 +234,8 @@ export default function HomePage() {
       setSelectedAnswers({});
       setIsGraded(false);
       setSelectedFile(null);
+      setChatMessages([]);
+      setDraftPrompt("");
       setTimerAutoStartSignal((prev) => prev + 1);
     } catch {
       setErrorMessage(
@@ -264,13 +358,21 @@ export default function HomePage() {
             selectedFile={selectedFile}
             questionCount={questionCount}
             difficulty={difficulty}
+            selectedModel={selectedModel}
             apiKey={customApiKey}
+            chatMessages={chatMessages}
+            draftPrompt={draftPrompt}
+            isChatting={isChatting}
             errorMessage={errorMessage}
             isGenerating={isGenerating}
             onSelectFile={setSelectedFile}
             onChangeQuestionCount={setQuestionCount}
             onChangeDifficulty={setDifficulty}
+            onChangeModel={setSelectedModel}
             onChangeApiKey={handleSaveApiKey}
+            onChangeDraftPrompt={setDraftPrompt}
+            onSendChatMessage={handleSendChatMessage}
+            onClearChat={handleClearChat}
             onOpenApiModal={() => setIsApiModalOpen(true)}
             onValidationError={setErrorMessage}
             onGenerate={handleGenerate}
@@ -278,7 +380,7 @@ export default function HomePage() {
         )}
       </main>
 
-      <footer className="border-t border-slate-200 bg-white py-4 text-center text-xs text-slate-500">
+      <footer className="border-t border-slate-200 bg-white py-4 text-center text-xs text-slate-500 print:hidden">
         <div className="mx-auto max-w-5xl px-4">
           원본 기출문제 PDF는 서버에 저장되지 않으며, 모든 변형 문제와 학습 기록은 사용자
           브라우저(<code className="font-mono text-slate-600">localStorage</code>)에만

@@ -4,6 +4,7 @@ import React, { useRef, useState } from "react";
 import {
   AlertCircle,
   CheckCircle2,
+  Cpu,
   ExternalLink,
   Eye,
   EyeOff,
@@ -17,22 +18,34 @@ import {
   X,
 } from "lucide-react";
 import {
+  GEMINI_MODEL_OPTIONS,
   MAX_PDF_SIZE_BYTES,
   MAX_PDF_SIZE_MB,
+  type ChatMessage,
   type DifficultyLevel,
+  type GeminiModelId,
 } from "@/types/quiz";
+import PromptChatBox from "./PromptChatBox";
 
 interface UploadZoneProps {
   selectedFile: File | null;
   questionCount: number;
   difficulty: DifficultyLevel;
+  selectedModel: GeminiModelId;
   apiKey: string;
+  chatMessages: ChatMessage[];
+  draftPrompt: string;
+  isChatting: boolean;
   errorMessage: string | null;
   isGenerating: boolean;
   onSelectFile: (file: File | null) => void;
   onChangeQuestionCount: (count: number) => void;
   onChangeDifficulty: (difficulty: DifficultyLevel) => void;
+  onChangeModel: (model: GeminiModelId) => void;
   onChangeApiKey: (apiKey: string) => void;
+  onChangeDraftPrompt: (prompt: string) => void;
+  onSendChatMessage: (messageText?: string) => void;
+  onClearChat: () => void;
   onOpenApiModal: () => void;
   onValidationError: (message: string | null) => void;
   onGenerate: () => void;
@@ -48,13 +61,21 @@ export default function UploadZone({
   selectedFile,
   questionCount,
   difficulty,
+  selectedModel,
   apiKey,
+  chatMessages,
+  draftPrompt,
+  isChatting,
   errorMessage,
   isGenerating,
   onSelectFile,
   onChangeQuestionCount,
   onChangeDifficulty,
+  onChangeModel,
   onChangeApiKey,
+  onChangeDraftPrompt,
+  onSendChatMessage,
+  onClearChat,
   onOpenApiModal,
   onValidationError,
   onGenerate,
@@ -287,16 +308,79 @@ export default function UploadZone({
           </p>
         </div>
 
+        {/* Conversational Prompt & Examples Box */}
+        <PromptChatBox
+          messages={chatMessages}
+          draftPrompt={draftPrompt}
+          isChatting={isChatting}
+          canChat={hasApiKey}
+          onChangeDraft={onChangeDraftPrompt}
+          onSendMessage={onSendChatMessage}
+          onClearChat={onClearChat}
+        />
+
+        {/* AI Model Selection */}
+        <div className="mt-6 rounded-xl border border-slate-200 bg-slate-50/60 p-4">
+          <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
+            <Cpu className="h-4 w-4 text-indigo-600" />
+            <span>AI 모델 선택</span>
+          </div>
+          <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            {GEMINI_MODEL_OPTIONS.map((option) => {
+              const active = selectedModel === option.id;
+              return (
+                <button
+                  key={option.id}
+                  type="button"
+                  onClick={() => onChangeModel(option.id)}
+                  className={`flex flex-col items-start rounded-xl border p-3 text-left transition-all ${
+                    active
+                      ? "border-indigo-600 bg-indigo-50/70 ring-1 ring-indigo-500"
+                      : "border-slate-200 bg-white hover:border-indigo-300"
+                  }`}
+                >
+                  <div className="flex w-full items-center justify-between gap-2">
+                    <span
+                      className={`text-xs font-bold ${
+                        active ? "text-indigo-950" : "text-slate-800"
+                      }`}
+                    >
+                      {option.label}
+                    </span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                        active
+                          ? "bg-indigo-600 text-white"
+                          : "bg-slate-100 text-slate-600"
+                      }`}
+                    >
+                      {option.badge}
+                    </span>
+                  </div>
+                  <span className="mt-1 text-[11px] leading-snug text-slate-500">
+                    {option.description}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
         {/* Options Grid */}
-        <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
           {/* Question Count */}
           <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4">
-            <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
-              <Layers className="h-4 w-4 text-indigo-600" />
-              <span>생성할 변형 문제 수</span>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
+                <Layers className="h-4 w-4 text-indigo-600" />
+                <span>생성할 변형 문제 수</span>
+              </div>
+              <span className="text-xs font-bold text-indigo-600">
+                {questionCount}문항
+              </span>
             </div>
             <div className="mt-3 grid grid-cols-5 gap-1.5">
-              {[1, 2, 3, 4, 5].map((count) => {
+              {[3, 5, 8, 10, 15].map((count) => {
                 const active = questionCount === count;
                 return (
                   <button
