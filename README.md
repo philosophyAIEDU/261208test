@@ -58,4 +58,8 @@ npm run dev
 
 ## 부가 도구: PDF 영어 → MP3 (로컬 AI)
 
-PDF에서 영어 부분만 골라 내 컴퓨터의 AI 음성으로 MP3를 만드는 별도 도구가 [`pdf-english-tts/`](pdf-english-tts/README.md) 폴더에 있습니다.
+사이트의 **`/english-mp3`** 페이지에서 PDF 속 영어만 골라 MP3로 만들 수 있습니다. **설치할 것이 없습니다.**
+pdf.js(PDF 읽기), Kokoro-82M(kokoro-js, 음성 AI), lamejs(MP3 변환)가 모두 사용자 브라우저 안에서 실행되므로 PDF는 서버로 전송되지 않습니다.
+AI 모델(약 90MB)은 처음 한 번 Hugging Face에서 브라우저 캐시로 내려받습니다. 코드는 `app/english-mp3/`, `lib/englishMp3.ts`에 있습니다.
+
+인터넷이 없는 PC용 파이썬 버전은 [`pdf-english-tts/`](pdf-english-tts/README.md) 폴더에 있습니다.
