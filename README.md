@@ -55,3 +55,11 @@ npm run dev
 3. **Vercel 서버리스 참고 사항**
    - Vercel Serverless Function 요청 본문 제한(4.5MB)을 고려해 PDF 업로드 최대 용량은 **4MB**로 설정되어 있습니다.
    - AI 변형 문제 생성에 충분한 응답 시간을 확보하기 위해 `/api/generate` 라우트에 `export const maxDuration = 60;`이 적용되어 있습니다.
+
+## 부가 도구: PDF 영어 → MP3 (로컬 AI)
+
+사이트의 **`/english-mp3`** 페이지에서 PDF 속 영어만 골라 MP3로 만들 수 있습니다. **설치할 것이 없습니다.**
+pdf.js(PDF 읽기), Kokoro-82M(kokoro-js, 음성 AI), lamejs(MP3 변환)가 모두 사용자 브라우저 안에서 실행되므로 PDF는 서버로 전송되지 않습니다.
+AI 모델(약 90MB)은 처음 한 번 Hugging Face에서 브라우저 캐시로 내려받습니다. 코드는 `app/english-mp3/`, `lib/englishMp3.ts`에 있습니다.
+
+인터넷이 없는 PC용 파이썬 버전은 [`pdf-english-tts/`](pdf-english-tts/README.md) 폴더에 있습니다.

@@ -1,7 +1,8 @@
 "use client";
 
 import React from "react";
-import { BookOpenCheck, History, KeyRound, ShieldCheck } from "lucide-react";
+import Link from "next/link";
+import { BookOpenCheck, Headphones, History, KeyRound, ShieldCheck } from "lucide-react";
 import TimerWidget from "./TimerWidget";
 
 interface HeaderProps {
@@ -55,6 +56,14 @@ export default function Header({
             autoStartSignal={timerAutoStartSignal}
             stopSignal={timerStopSignal}
           />
+
+          <Link
+            href="/english-mp3"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm transition-colors hover:bg-slate-50 hover:text-slate-900"
+          >
+            <Headphones className="h-4 w-4 text-indigo-600" />
+            <span>PDF 영어 → MP3</span>
+          </Link>
 
           <button
             type="button"
