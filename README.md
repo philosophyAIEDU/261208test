@@ -55,3 +55,7 @@ npm run dev
 3. **Vercel 서버리스 참고 사항**
    - Vercel Serverless Function 요청 본문 제한(4.5MB)을 고려해 PDF 업로드 최대 용량은 **4MB**로 설정되어 있습니다.
    - AI 변형 문제 생성에 충분한 응답 시간을 확보하기 위해 `/api/generate` 라우트에 `export const maxDuration = 60;`이 적용되어 있습니다.
+
+## 부가 도구: PDF 영어 → MP3 (로컬 AI)
+
+PDF에서 영어 부분만 골라 내 컴퓨터의 AI 음성으로 MP3를 만드는 별도 도구가 [`pdf-english-tts/`](pdf-english-tts/README.md) 폴더에 있습니다.
